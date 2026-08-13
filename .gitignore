@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Runtime data
+storage/index.faiss
+storage/chunks.json
+storage/uploads/*
+!storage/uploads/.gitkeep
+
+# Logs
+*.log
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
