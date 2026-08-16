@@ -7,22 +7,21 @@ Developer   : Tarun Shekhawat
 Status      : Initial Draft
 
 Description :
-    Maintains lightweight in-memory conversation history for follow-up questions and contextual retrieval.
+    Maintains lightweight in-memory conversation history for follow-up
+    questions. Logging records conversation lifecycle and message counts while
+    intentionally avoiding message content.
 
 Project Flow:
-    Document Upload -> Text Extraction/OCR -> Chunking -> Embeddings ->
-    FAISS Vector Store -> Top-K Retrieval -> Grounded LLM Response ->
-    Source Citations
-
-Notes:
-    This module is part of the initial reference implementation of the
-    Document-Aware AI Chatbot. The solution is designed to answer questions
-    using retrieved evidence from uploaded documents rather than relying on
-    unsupported external knowledge.
+    User Question -> Conversation Context -> Retrieval -> LLM Response ->
+    Updated Conversation Memory
 ===============================================================================
 """
-
 from collections import defaultdict
+
+from app.core.logging import get_logger
+
+
+logger = get_logger(__name__)
 
 
 class Memory:
@@ -31,15 +30,39 @@ class Memory:
 
     def add(self, cid: str, role: str, content: str):
         self.data[cid].append({"role": role, "content": content})
+        logger.info(
+            "Conversation message stored | conversation_id=%s | role=%s | message_count=%s",
+            cid,
+            role,
+            len(self.data[cid]),
+        )
 
     def get(self, cid: str):
-        return list(self.data[cid])
+        messages = list(self.data[cid])
+        logger.info(
+            "Conversation history loaded | conversation_id=%s | message_count=%s",
+            cid,
+            len(messages),
+        )
+        return messages
 
     def recent(self, cid: str, n: int):
-        return self.get(cid)[-n:]
+        messages = self.get(cid)[-n:]
+        logger.info(
+            "Recent conversation context selected | conversation_id=%s | selected=%s",
+            cid,
+            len(messages),
+        )
+        return messages
 
     def clear(self, cid: str):
+        removed = len(self.data.get(cid, []))
         self.data.pop(cid, None)
+        logger.info(
+            "Conversation history cleared | conversation_id=%s | removed_messages=%s",
+            cid,
+            removed,
+        )
 
 
 _memory = Memory()

@@ -7,34 +7,78 @@ Developer   : Tarun Shekhawat
 Status      : Initial Draft
 
 Description :
-    Tests local Ollama integration including successful responses and graceful
-    failure when the local LLM service cannot be reached.
+    Performs REAL integration tests against the locally running Ollama API
+    and the configured Gemma 3 4B model.
+
+Important:
+    NO requests/Ollama/model mocking is used.
 ===============================================================================
 """
-from unittest.mock import Mock, patch
 import requests
-import pytest
+from app.core.config import get_settings
+from app.llm.ollama import generate
 
-from app.llm.ollama import generate, OllamaError
 
+def test_real_ollama_api_is_running_and_model_exists():
+    settings = get_settings()
 
-def test_generate_returns_ollama_message():
-    response = Mock()
-    response.raise_for_status.return_value = None
-    response.json.return_value = {
-        "message": {"content": "Grounded answer"}
+    response = requests.get(
+        f"{settings.ollama_base_url.rstrip('/')}/api/tags",
+        timeout=20,
+    )
+    assert response.status_code == 200
+
+    models = response.json().get("models", [])
+    model_names = {
+        model.get("name")
+        for model in models
+        if isinstance(model, dict)
     }
 
-    with patch("app.llm.ollama.requests.post", return_value=response):
-        result = generate([{"role": "user", "content": "Question"}])
+    assert settings.ollama_model in model_names, (
+        f"Required model '{settings.ollama_model}' is not installed. "
+        f"Installed: {sorted(name for name in model_names if name)}"
+    )
 
-    assert result == "Grounded answer"
+
+def test_real_gemma_generates_expected_token():
+    answer = generate(
+        [
+            {
+                "role": "system",
+                "content": (
+                    "Return only the exact token FLEXIN-7842. "
+                    "Do not add explanation or markdown."
+                ),
+            },
+            {
+                "role": "user",
+                "content": "Return the requested token.",
+            },
+        ]
+    )
+
+    assert "FLEXIN-7842" in answer.strip().replace("`", "")
 
 
-def test_generate_raises_when_ollama_unavailable():
-    with patch(
-        "app.llm.ollama.requests.post",
-        side_effect=requests.ConnectionError("offline"),
-    ):
-        with pytest.raises(OllamaError):
-            generate([{"role": "user", "content": "Question"}])
+def test_real_gemma_uses_supplied_rag_context():
+    answer = generate(
+        [
+            {
+                "role": "system",
+                "content": (
+                    "Answer only from the supplied context. "
+                    "Respond in one short sentence."
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    "CONTEXT: The internal project codename is ORION-917.\n"
+                    "QUESTION: What is the internal project codename?"
+                ),
+            },
+        ]
+    )
+
+    assert "ORION-917" in answer.upper()
